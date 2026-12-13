@@ -1,0 +1,9 @@
+# Tested with Python 3.10-3.13
+tensorflow>=2.20,<3     # brings Keras 3
+keras>=3.10,<4
+numpy>=1.26
+opencv-python>=4.10     # use opencv-python-headless on servers without a display
+pandas>=2.0               # notebook only
+matplotlib>=3.8           # notebook only
+scikit-learn>=1.4
+ai-edge-litert>=1.2      # TFLite/LiteRT runtime for tsr.export
