@@ -15,7 +15,7 @@ import cv2
 import keras
 import numpy as np
 
-from tsr.data import load_class_names, preprocess_image
+from tsr.data import class_names_for, is_color_model, preprocess_image
 
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 RED = (0, 0, 255)
@@ -36,7 +36,7 @@ def main() -> None:
     a = p.parse_args()
 
     model = keras.models.load_model(a.model)
-    names = load_class_names()
+    names, color = class_names_for(model), is_color_model(model)
     cap = cv2.VideoCapture(a.camera)
     if not cap.isOpened():
         raise SystemExit(f"Could not open camera {a.camera}")
@@ -50,7 +50,7 @@ def main() -> None:
                 break
             x0, y0, x1, y1 = center_box(frame)
             roi_rgb = cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2RGB)  # OpenCV frames are BGR
-            probs = model.predict(preprocess_image(roi_rgb)[np.newaxis], verbose=0)[0]
+            probs = model.predict(preprocess_image(roi_rgb, color)[np.newaxis], verbose=0)[0]
             cls, prob = int(probs.argmax()), float(probs.max())
 
             cv2.rectangle(frame, (x0, y0), (x1, y1), RED, 2)

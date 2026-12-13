@@ -13,7 +13,7 @@ import keras
 import numpy as np
 from sklearn.metrics import classification_report, confusion_matrix
 
-from tsr.data import load_class_names, load_split, preprocess_batch
+from tsr.data import class_names_for, is_color_model, load_split, preprocess_batch
 
 
 def expected_calibration_error(conf: np.ndarray, correct: np.ndarray, n_bins: int = 15) -> float:
@@ -48,14 +48,22 @@ def risk_coverage(conf: np.ndarray, correct: np.ndarray, thresholds=(0.5, 0.75, 
     return rows
 
 
-def evaluate(model_path: str | Path, data_dir: str | Path, out_dir: str | Path = "reports") -> dict:
+def evaluate(
+    model_path: str | Path,
+    data_dir: str | Path,
+    out_dir: str | Path = "reports",
+    synth_test: str | Path | None = None,
+) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     model = keras.models.load_model(model_path)
-    names = load_class_names()
+    names = class_names_for(model)
 
     x_test, y_test = load_split(data_dir, "test")
-    probs = model.predict(preprocess_batch(x_test), batch_size=256, verbose=0)
+    if synth_test:
+        xs, ys = np.load(synth_test)["features"], np.load(synth_test)["labels"]
+        x_test, y_test = np.concatenate([x_test, xs]), np.concatenate([y_test, ys])
+    probs = model.predict(preprocess_batch(x_test, is_color_model(model)), batch_size=256, verbose=0)
     y_pred = probs.argmax(axis=1)
 
     labels = list(range(len(names)))
@@ -78,9 +86,12 @@ def evaluate(model_path: str | Path, data_dir: str | Path, out_dir: str | Path =
         "test_accuracy": acc,
         "expected_calibration_error": expected_calibration_error(conf, correct),
         "risk_coverage": risk_coverage(conf, correct),
-        "macro_f1": report["macro avg"]["f1-score"],
+        # Macro over the classes present in the test data (the regional model has extra classes).
+        "macro_f1": float(np.mean([report[names[c]]["f1-score"] for c in np.unique(y_test)])),
+        "predicted_as_regional_class": int((y_pred >= 43).sum()) if len(names) > 43 else 0,
         "worst_classes_by_f1": sorted(
-            ({"class": n, "f1": report[n]["f1-score"]} for n in names), key=lambda r: r["f1"]
+            ({"class": n, "f1": report[n]["f1-score"]} for n in names if report[n]["support"]),
+            key=lambda r: r["f1"],
         )[:5],
         "top_confusions": confusions,
     }
@@ -96,8 +107,9 @@ def main() -> None:
     p.add_argument("--model", default="models/tsr.keras")
     p.add_argument("--data-dir", default="data")
     p.add_argument("--out-dir", default="reports")
+    p.add_argument("--synth-test", help="also evaluate on a synthetic .npz from tsr.synth (regional model)")
     a = p.parse_args()
-    evaluate(a.model, a.data_dir, a.out_dir)
+    evaluate(a.model, a.data_dir, a.out_dir, a.synth_test)
 
 
 if __name__ == "__main__":

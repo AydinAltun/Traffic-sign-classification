@@ -36,6 +36,9 @@ function should show. Two layers are checked separately:
 Lane-marking colour (yellow edge lines in Ireland) is lane detection, not sign
 recognition, and is out of scope here.
 
+> The regional colour model in [REGIONAL_MODEL.md](REGIONAL_MODEL.md) is the
+> follow-up to the findings below; its results are there.
+
 ## Current results (GTSRB model from this repo)
 
 | Scenario | Top prediction | False limit rate | With colour gate | Decision layer |
