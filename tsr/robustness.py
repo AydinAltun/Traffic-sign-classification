@@ -25,7 +25,7 @@ import keras
 import numpy as np
 from sklearn.metrics import f1_score
 
-from tsr.data import load_split, preprocess_batch
+from tsr.data import is_color_model, load_split, preprocess_batch
 
 Corruption = Callable[[np.ndarray, int, np.random.Generator], np.ndarray]
 
@@ -97,7 +97,7 @@ def corrupt(images: np.ndarray, name: str, severity: int, seed: int = 0) -> np.n
 
 
 def _score(model, x_rgb, y, threshold):
-    probs = model.predict(preprocess_batch(x_rgb), batch_size=512, verbose=0)
+    probs = model.predict(preprocess_batch(x_rgb, is_color_model(model)), batch_size=512, verbose=0)
     pred, conf = probs.argmax(1), probs.max(1)
     accepted = conf >= threshold
     return {

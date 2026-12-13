@@ -25,7 +25,7 @@ import keras
 import numpy as np
 import tensorflow as tf
 
-from tsr.data import load_split, preprocess_batch
+from tsr.data import is_color_model, load_split, preprocess_batch
 
 try:  # LiteRT is the successor of tf.lite.Interpreter, which is being removed from TensorFlow.
     from ai_edge_litert.interpreter import Interpreter
@@ -100,11 +100,12 @@ def main() -> None:
     a = p.parse_args()
 
     model = _inference_model(keras.models.load_model(a.model))
+    color = is_color_model(model)
     x_train, _ = load_split(a.data_dir, "train")
     rng = np.random.default_rng(0)
-    rep = preprocess_batch(x_train[rng.choice(len(x_train), a.calib_samples, replace=False)])
+    rep = preprocess_batch(x_train[rng.choice(len(x_train), a.calib_samples, replace=False)], color)
     x_test, y_test = load_split(a.data_dir, "test")
-    x_test = preprocess_batch(x_test)
+    x_test = preprocess_batch(x_test, color)
 
     out, report = Path(a.out_dir), {}
     out.mkdir(parents=True, exist_ok=True)

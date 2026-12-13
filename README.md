@@ -37,6 +37,13 @@ sign is shown above the threshold for 48% of images.
 | fp16 | 0.66 MB | 0.65 ms | 97.70% |
 | int8 | 0.35 MB | 0.13 ms | 97.68% |
 
+**Regional colour model** (`python -m tsr.train --regional`): colour input,
+48 classes (adds 40, advisory green ring, unlit LED sign, Irish roadworks
+diamond, other/unknown), trained on GTSRB plus synthetic UK/IE/IoM signs.
+98.17% on GTSRB test, and every edge case from the suite below handled
+end to end on held-out drawn signs. Real-photo validation is still missing. See
+[docs/REGIONAL_MODEL.md](docs/REGIONAL_MODEL.md).
+
 **Regional edge cases** (UK, Isle of Man, Ireland): see
 [docs/REGIONAL_EDGE_CASES.md](docs/REGIONAL_EDGE_CASES.md). In short, the
 GTSRB model does not transfer to UK-style signs, has no "unknown" output, and
@@ -50,10 +57,12 @@ pip install -r requirements.txt
 
 python -m tsr.data                     # downloads train.p / valid.p / test.p into ./data
 python -m tsr.train --epochs 30        # writes models/tsr.keras + history.csv
+python -m tsr.train --regional --out-dir models/regional   # colour, 48 classes, + synthetic UK/IE/IoM
 python -m tsr.evaluate                 # writes reports/metrics.json + confusion_matrix.csv
 python -m tsr.robustness               # accuracy under darkness, glare, fog, blur, occlusion...
 python -m tsr.export                   # TFLite fp32/fp16/int8 + size, latency, accuracy
 python -m tsr.scenarios                # UK / Isle of Man / Ireland edge-case suite
+python -m tsr.synth --out data/synth_test.npz --seed 1000   # extra synthetic test set
 python -m tsr.webcam                   # live demo, press q to quit
 ```
 

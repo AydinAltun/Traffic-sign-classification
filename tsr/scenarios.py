@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from tsr import signs
-from tsr.isa import Observation, Plate, SignKind, Vehicle, decide
+from tsr.isa import Decision, Observation, Plate, SignKind, Vehicle, decide
 
 SPEED_LIMIT_CLASSES = [0, 1, 2, 3, 4, 5, 7, 8]  # GTSRB speed limits (6 is "end of 80")
 
@@ -152,22 +152,72 @@ SCENARIOS: list[Scenario] = [
 ]
 
 
+# Acceptable classes for the 48-class regional model (tsr.regional).
+EXPECTED_REGIONAL: dict[str, set[int]] = {
+    "gb_regulatory_30": {1},
+    "gb_regulatory_40": {43},
+    "gb_twentys_plenty": {44},
+    "im_led_school_lit": {0},
+    "im_led_school_unlit": {45},
+    "gb_hgv_only_40": {43},
+    "gb_countdown_30": {1},
+    "gb_national_single": {32},
+    "im_end_of_restriction": {32},
+    "ie_roadworks_end": {46},
+}
+
+
+def _with_context(pred: Observation, truth: Observation) -> Observation:
+    """Add what other perception modules (plate reader, marker detector) would
+    supply. The classifier's own reading (kind, value, LED state) is kept."""
+    if pred.kind is SignKind.SPEED_LIMIT and pred.active is None:
+        if truth.kind is SignKind.COUNTDOWN_MARKER:
+            return Observation(SignKind.COUNTDOWN_MARKER, pred.value)
+        # A speed-limit class on a variable sign means the classifier saw it lit.
+        active = True if truth.plate is Plate.TIME_WINDOW else None
+        return Observation(pred.kind, pred.value, truth.plate, truth.plate_vehicle, active)
+    if pred.kind is SignKind.ROADWORKS:
+        return Observation(pred.kind, plate=truth.plate)
+    return pred
+
+
+def _decision_ok(s: Scenario, d: Decision) -> bool:
+    if s.expected_action == "ignore" and d.action == "no_change":
+        return True  # nothing shown is as good as explicitly ignoring it
+    return d.action == s.expected_action and (
+        s.expected_action not in {"adopt", "announce", "conditional"} or d.limit == s.expected_limit
+    )
+
+
+def _wrong_limit(s: Scenario, d: Decision) -> bool:
+    """The safety-relevant failure: a speed limit is adopted that should not be."""
+    if d.action != "adopt":
+        return False
+    return s.expected_action != "adopt" or d.limit != s.expected_limit
+
+
 def check_decision(s: Scenario) -> dict:
     d = decide(s.observation, s.region, s.road_type, Vehicle("car"))
-    ok = d.action == s.expected_action and (
-        s.expected_action not in {"adopt", "announce"} or d.limit == s.expected_limit
-    )
-    return {"pass": ok, "action": d.action, "limit": d.limit, "unit": d.unit, "reason": d.reason}
+    return {
+        "pass": _decision_ok(s, d),
+        "action": d.action,
+        "limit": d.limit,
+        "unit": d.unit,
+        "reason": d.reason,
+    }
 
 
 def check_perception(s: Scenario, model, names: list[str], threshold: float, n: int = 50) -> dict:
-    from tsr.data import preprocess_batch
+    from tsr.data import is_color_model, preprocess_batch
+    from tsr.regional import NUM_GTSRB, to_observation
 
+    regional = model.output_shape[-1] > NUM_GTSRB
+    expected_classes = EXPECTED_REGIONAL[s.id] if regional else s.expected_classes
     crops = signs.vary(s.render(), n, seed=zlib.crc32(s.id.encode()))
-    probs = model.predict(preprocess_batch(crops), verbose=0)
+    probs = model.predict(preprocess_batch(crops, is_color_model(model)), verbose=0)
     pred, conf = probs.argmax(1), probs.max(1)
     shown = conf >= threshold
-    expected = np.isin(pred, list(s.expected_classes))
+    expected = np.isin(pred, list(expected_classes))
     false_limit = shown & np.isin(pred, SPEED_LIMIT_CLASSES) & ~expected
     # Colour gate: a speed-limit class is only accepted when the ring is red.
     red = np.array([signs.ring_colour(c) == "red" for c in crops])
@@ -178,8 +228,20 @@ def check_perception(s: Scenario, model, names: list[str], threshold: float, n: 
         "false_limit_rate": float(false_limit.mean()),
         "false_limit_rate_with_colour_gate": float((false_limit & red).mean()),
     }
-    if s.expected_classes:
+    if expected_classes:
         result["correct_rate"] = float((shown & expected).mean())
+
+    # End to end: classifier -> observation (+ plate / marker context) -> decision.
+    decisions = [
+        decide(
+            _with_context(to_observation(int(p), s.observation.value), s.observation), s.region, s.road_type
+        )
+        if ok
+        else Decision("no_change", reason="below threshold")
+        for p, ok in zip(pred, shown, strict=True)
+    ]
+    result["e2e_correct_rate"] = float(np.mean([_decision_ok(s, d) for d in decisions]))
+    result["e2e_wrong_limit_rate"] = float(np.mean([_wrong_limit(s, d) for d in decisions]))
     return result
 
 
@@ -189,9 +251,10 @@ def run(model_path: str | None, out_dir: str = "reports", threshold: float = 0.7
     if model_path:
         import keras
 
-        from tsr.data import load_class_names
+        from tsr.data import class_names_for
 
-        model, names = keras.models.load_model(model_path), load_class_names()
+        model = keras.models.load_model(model_path)
+        names = class_names_for(model)
     for s in SCENARIOS:
         row = {"id": s.id, "region": s.region, "description": s.description, "decision": check_decision(s)}
         if model is not None:

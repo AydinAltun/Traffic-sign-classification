@@ -15,6 +15,7 @@ and the order in which it would make sense to close them here.
 | Confidence calibration (ECE) and reject option: coverage vs. false-accept rate per threshold | `tsr/evaluate.py` |
 | Robustness screening under synthetic darkness, glare, fog, noise, blur, occlusion, compression | `tsr/robustness.py` |
 | Regional edge cases and region-aware speed-limit rules | `tsr/scenarios.py`, `tsr/isa.py`, [REGIONAL_EDGE_CASES.md](REGIONAL_EDGE_CASES.md) |
+| Colour 48-class regional model trained with synthetic UK/IE/IoM signs | `tsr/synth.py`, `tsr/regional.py`, [REGIONAL_MODEL.md](REGIONAL_MODEL.md) |
 | Embedded export (TFLite fp32 / fp16 / full-int8) with accuracy and latency per variant | `tsr/export.py` |
 
 ## Gaps, roughly in priority order
