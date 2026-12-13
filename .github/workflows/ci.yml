@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install (CPU, headless)
+        run: |
+          sed -i 's/^opencv-python>/opencv-python-headless>/; s/^tensorflow>/tensorflow-cpu>/' requirements.txt
+          pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q

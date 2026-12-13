@@ -127,3 +127,11 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Project data and outputs
+data/
+models/
+reports/
+*.p
+*.h5
+*.keras
